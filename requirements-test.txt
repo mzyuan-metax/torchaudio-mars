@@ -1,0 +1,6 @@
+pytest
+expecttest
+parameterized
+scipy
+scikit-learn
+Pillow

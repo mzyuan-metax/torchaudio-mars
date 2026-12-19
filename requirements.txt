@@ -1,0 +1,7 @@
+# Optional runtime dependencies
+kaldi_io
+SoundFile
+cmake<=3.31
+numpy<=1.26
+
+# For build and test-time dependencies please refer to CONTRIBUTING.md
