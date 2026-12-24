@@ -1,0 +1,22 @@
+# CUCTC GPU 解码 Demo 真机运行结果 — 2026-12-25
+
+> 运行条件：Mars GPU 真机 GPU1（flock 排队）；fa-venv（torch 2.13 线 mars 构建）；
+> 命令：`source mars/tests/env_mars.sh && python mars/samples/cuctc_gpu_decode_demo/run_demo.py`
+> 设备名已按仓库红线泛化为 Mars GPU。
+
+```text
+torchaudio=2.4.1+mars3.10.2.6torch2.13
+device=Mars GPU
+[OK] sample 0: gpu=[1, 2, 3] ref=[1, 2, 3]
+    nbest[0] tokens=[1, 2, 3] score=0.0000
+[OK] sample 1: gpu=[4, 1, 4, 2] ref=[4, 1, 4, 2]
+    nbest[0] tokens=[4, 1, 4, 2] score=0.0000
+[OK] sample 2: gpu=[2, 2, 5] ref=[2, 2, 5]
+    nbest[0] tokens=[2, 2, 5] score=0.0000
+RESULT: ALL-MATCH
+```
+
+说明：3/3 样本 GPU 解码与纯 torch 贪心参考完全一致。sample 2 的 `[2, 2, 5]`
+中两个 2 之间隔有 blank 帧，按 CTC 语义保留为两个独立 token（相邻重复帧才
+合并）——与参考实现一致。score=0.0000 为强 one-hot 发射下的对数概率量级
+（接近 0 的对数值），非异常。

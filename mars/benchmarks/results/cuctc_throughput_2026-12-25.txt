@@ -1,0 +1,29 @@
+# CUCTC GPU 解码吞吐基准 — 2026-12-25 真机实测
+
+> 测量条件：Mars GPU 真机 GPU1（钉卡 CUDA_VISIBLE_DEVICES=1，flock 排队）；
+> torch 2.13.1+torch2.13.1-hpcc3.10.2.6 / torchaudio 2.4.1+mars3.10.2.6torch2.13；
+> warmup 2 次 + 计时 10 次取中位（每次 torch.cuda.synchronize）；
+> beam=5 / nbest=1；发射序列为结构化 one-hot（纯解码开销，不含编码）。
+> 复现：`TA_BENCH=1 bash mars/tests/run_all.sh`（原始日志 mars/tests/last_run/bench_cuctc.log）。
+> 设备名已按仓库红线泛化为 Mars GPU。
+
+```
+# device=Mars GPU torch=2.13.1+torch2.13.1-hpcc3.10.2.6
+# B	T	vocab	beam	nbest	median_ms	frames_per_s	batch_per_s
+1	256	128	5	1	15.755	16249	63.5
+4	1024	128	5	1	105.559	38803	37.9
+8	1024	512	5	1	112.213	73004	71.3
+1	4096	512	5	1	1020.885	4012	1.0
+8	4096	512	5	1	1161.988	28200	6.9
+```
+
+## 观察（如实记录，不作优化结论）
+
+1. **batch 并行度主导吞吐**：(8,1024,512) 达 73.0K frames/s，而单条长序列
+   (1,4096,512) 仅 4.0K frames/s——bitonic 解码内核的并行度随 batch 扩展，
+   单序列长帧受内核结构限制。
+2. **跨轮可复现**：run6/run8 两轮独立测量，各 shape 中位延迟差 <10%
+   （如 (8,1024,512)：109.5ms vs 112.2ms）。
+3. **SDK 同口径基线不适用**：CUCTC 解码为本仓自带 GPU 内核
+   （libctc_prefix_decoder），SDK 算子库（hcBLAS/hcDNN 等）无对应算子 →
+   按 §6A.15 记绝对值 + 测量条件，不做跨口径对比（ mars/PERF.md 同步说明）。

@@ -1,0 +1,16 @@
+# torchaudio-mars 运行依赖（单一事实源；上游自带清单保留原位）
+# 精确版本锁定见 mars/ENV.md；离线安装：mars/scripts/install_deps.sh
+# 平台 torch（Mars 版 PyTorch 2.13 线）为前置依赖，不在本文件重复锁定。
+
+torch>=2.13
+# 运行时环境依赖（非 pip，见 mars/ENV.md 路径口径）：
+#   - 真实 libsox.so（sox-14.4.2 源码构建产物）
+#   - SDK ffmpeg 库 + xcb 库（torio ffmpeg 扩展）
+#   - libhtomp.so（$HPCC_PATH/htgpu_llvm/lib）
+
+# 上游测试套件子集依赖（requirements-test.txt 的离线可得子集）：
+pytest
+expecttest
+parameterized
+scipy
+Pillow
