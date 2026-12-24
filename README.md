@@ -1,63 +1,157 @@
 # torchaudio-mars
 
-## 概述
+[中文版](README_CN.md)
 
-**torchaudio** 是 PyTorch 的音频库：提供音频 I/O、数据集、语音处理函数与变换。本仓是 torchaudio 的 **Mars HTHPCC（hpcc）源码移植版**：保持 torchaudio 算法与接口，完成到 hpcc 工具链（`htcc` 编译器 + `cu-bridge` CUDA 兼容层）的适配，并已在真实 Mars GPU 上完成编译与功能验证。
+## 1. Overview
 
-> 上游源：[pytorch/audio](https://github.com/pytorch/audio)（BSD-2-Clause）。
-> **Mars 版本**：`torchaudio2.4.1-hpcc3.10.2.6`——
-> 本仓发布版本标识；其余版本线信息见 tags 与 [AGENTS.md](AGENTS.md)。
+**torchaudio** is the audio library for PyTorch: audio I/O, datasets, speech
+processing functions, and transforms — built on PyTorch operations with
+autograd-friendly, tensor-first design. This repository is the **Mars HTHPCC
+(hpcc) source port** of torchaudio: it keeps the upstream algorithms and APIs
+intact, adapts the build to the hpcc toolchain (`htcc` compiler + `cu-bridge`
+CUDA compatibility layer), and has been compiled and functionally verified on
+real Mars GPUs.
 
-## 特性
+- Upstream source: [pytorch/audio](https://github.com/pytorch/audio) (tag 2.4.1, BSD-2-Clause)
+- This port: [mzyuan-metax/torchaudio-mars](https://github.com/mzyuan-metax/torchaudio-mars)
 
-**支持**：
-- 上游功能面完整保留：音频 I/O、数据集、语音处理函数与变换（含 kaldi fbank、resample 等）；
-- CUCTC GPU 解码（`libctc_prefix_decoder`），token 序列与纯 torch CTC 贪心参考完全一致；
-- 全部原生扩展构建产出（含 sox 后端、torio ffmpeg 后端）；
-- wav 往返（save→load）与参考实现精度内一致。
+### Versions
 
-**不支持 / 已知限制**：
-- sox effects / sox io 后端依赖环境提供真实 `libsox.so`（仓库内为仅链接 stub，运行时调用会段错误）；
-- 视频解码扩展（pyav/torchcodec 后端）未构建（构建机无对应依赖）；
-- cmake 4.x 下关闭 OpenMP 构建（CPU kernel 无 OpenMP 并行；torch 侧并行不受影响）。
+| Upstream version | Branch | Status | Notes |
+|---|---|---|---|
+| 2.4.1 | `main` | Supported, verified on real Mars GPU | Port baseline + Mars adaptation; full functional test loop (`mars/tests/`) |
+| 2.4.1 | `2.4.1` | Supported, verified on real Mars GPU | Version branch, same tree as `main` (version-scoped docs) |
 
-**分支与版本特性**：
+## 2. Features
 
-| 分支 | 版本 | 特性要点 |
-|---|---|---|
-| `main` | 2.4.1 | 当前基线 |
-| `2.4.1` | 2.4.1 | 同版本线历史分支 |
+**Supported**:
+- Full upstream feature surface: audio I/O (wav via sox backend and torio
+  ffmpeg backend; flac/aac/ogg via torio), datasets, transforms, functional
+  operators, kaldi-compliance features, CUCTC GPU decoding;
+- CUCTC GPU decoding (`libctc_prefix_decoder`, Mars GPU bitonic kernel path):
+  token sequences exactly match the pure-torch CTC greedy reference (10/10
+  checks incl. variable lengths, all-blank, repeated-token, nbest, long
+  sequences);
+- All native extensions built (8 `.so` + torio package);
+- wav roundtrip within reference precision; sox effects verified against the
+  real `sox` CLI oracle (322/330 upstream tests).
 
-## 编译
+**Unsupported / known limitations**:
+- sox effects / sox io backend require a real `libsox.so` in the environment
+  (the in-repo `libsox.so` is a link-only stub; calling it segfaults);
+- mp3 encoding unavailable (SDK ffmpeg lacks libmp3lame; the environment sox
+  build lacks flac/mp3/vorbis format libs — flac/aac/ogg work via torio);
+- `frechet_distance` / `rtf_evd` / `rtf_power` / `mvdr_weights_*` unavailable
+  (platform PyTorch CPU build lacks LAPACK; GPU `eig` needs MAGMA);
+- video decoding extensions (pyav/torchcodec backends) not built;
+- OpenMP-disabled build (cmake 4.x compatibility; CPU kernels lack OpenMP
+  parallelism, torch-side threading unaffected);
+- `datasets` / `pipelines` / `utils.download*` need network (not exercised
+  offline).
 
-前置条件：HPCC SDK（`htcc` + cu-bridge + ffmpeg）+ cmake/ninja + Mars 版 PyTorch venv。
+## 3. Functionality
+
+Core capabilities:
+
+- **Audio I/O**: `torchaudio.load/save/info`; sox backend (wav and sox-native
+  formats) and torio ffmpeg backend (flac/aac/ogg write, stream read/write via
+  `StreamReader`/`StreamWriter`); slicing (`frame_offset`/`num_frames`),
+  multi-channel, int16 encoding;
+- **Transforms & functional**: resample, spectrogram/inverse, mel/fbank
+  features, biquad filtering family, time/pitch manipulation, VAD, RNNT loss
+  and forced alignment, phase vocoder, Griffin-Lim;
+- **Kaldi compliance**: `fbank`/`mfcc`/`spectrogram` with kaldi-compatible
+  framing and mel warping;
+- **CUCTC GPU decoding**: `cuda_ctc_decoder` for CTC beam search on Mars GPU.
+
+Test coverage (real Mars GPU; reproducible via `mars/tests/run_all.sh`):
+
+- **Operators**: CUCTC GPU decoding 10/10 checks + CPU operator surface 51/51
+  checks passed; 5 linalg-family items unsupported (platform PyTorch lacks
+  CPU LAPACK — platform constraint, not a port gap); operator coverage
+  61/66 = 92.4%. Details: [mars/reports/ops-coverage.md](mars/reports/ops-coverage.md)
+- **Function API**: 118/124 = 95.2% support rate (74 behavior-level deep +
+  44 reachability-level surface; 6 unsupported with concrete reasons; 65
+  env-limited items excluded from the denominator). Details:
+  [mars/reports/api-coverage.md](mars/reports/api-coverage.md)
+- Upstream test-suite subset on real hardware: 3169 tests passed; all failure
+  categories attributed to environment/platform constraints (soundfile backend
+  absent, kaldi binary oracles absent, platform LAPACK/MAGMA, encoding
+  surface, GPU strict-tolerance assertions) — per-module breakdown in
+  [AGENTS.md](AGENTS.md) §6.
+
+## 4. Prompt
+
+```text
+Detect the Mars HTHPCC environment (HPCC_PATH / htcc / idle GPU / venv+torch /
+real libsox.so) → git clone https://github.com/mzyuan-metax/torchaudio-mars.git
+→ build per mars/QUICK_START.md (USE_OPENMP=0, TORCHAUDIO_SOX_SRC_DIR for
+offline sox) → pip install --no-index --find-links <wheels-dir>
+dist/torchaudio-*.whl → bash mars/tests/run_all.sh (real-hardware verification)
+→ python mars/samples/cuctc_gpu_decode_demo/run_demo.py (demo)
+```
+
+Full version with constraints: [mars/PROMPT.md](mars/PROMPT.md)
+
+## 5. Build
 
 ```bash
 export HPCC_PATH=/opt/hpcc
 export CUDA_HOME=$HPCC_PATH/tools/cu-bridge
+export USE_OPENMP=0
+export TORCHAUDIO_SOX_SRC_DIR=/path/to/sox-14.4.2
 python setup.py bdist_wheel
 ```
 
-完整构建环境、依赖与实机注意事项（含 cu-bridge 入口、sox 离线源码、OpenMP 开关等环境变量全量配置）见 [AGENTS.md](AGENTS.md)。
+Full environment, dependencies, and real-hardware notes:
+[mars/QUICK_START.md](mars/QUICK_START.md) and [AGENTS.md](AGENTS.md) §4.
 
-## 验证
+## 6. Verification
 
 ```bash
-CUDA_VISIBLE_DEVICES=0 python test_torchaudio_mars.py
+pip install --no-index --find-links <wheels-dir> dist/torchaudio-*.whl
+bash mars/tests/run_all.sh
+CUDA_VISIBLE_DEVICES=1 python test_torchaudio_mars.py
 ```
 
-测试条件：Mars GPU 真卡；sox 项需环境提供真实 `libsox.so`。扩展加载、CUCTC GPU 解码、wav 往返、sox effects、kaldi fbank、resample 全部通过（逐项判过标准与实测数据见 [AGENTS.md](AGENTS.md)）。
+Test conditions: real Mars GPU; sox items need a real `libsox.so` in the
+environment. Per-item criteria and measured data: [AGENTS.md](AGENTS.md) §6;
+detailed verification usage: [mars/QUICK_START.md](mars/QUICK_START.md) §3.
 
-## 运行
+## 7. Run (Demo)
 
-- 使用形态：安装 wheel 后以 `import torchaudio` 使用（音频 I/O、transforms、functional、CUCTC 解码等）。
-- 验证脚本与判过标准见 [AGENTS.md](AGENTS.md)「真卡功能验证」节。
-- 算子性能：未开展专项基准（如实标注）。
+```bash
+source mars/tests/env_mars.sh
+python mars/samples/cuctc_gpu_decode_demo/run_demo.py
+```
 
-## Release 情况
+Demo case list: [mars/samples/README.md](mars/samples/README.md). Usage
+notes and package-name details: [mars/QUICK_START.md](mars/QUICK_START.md) §4.
 
-各版本以 tag 发布，预编译 wheel 见附件；见 [Releases](../../releases) 页。
-许可与引用：见 [LICENSE](LICENSE)（BSD-2-Clause，保留上游许可证）。若本项目对您的研究有帮助，请引用原始工作：
+## 8. Requirements
+
+- **Hardware**: Mars GPU (verified on a 2-card Mars machine; single-card
+  testing);
+- **Software**: HTHPCC SDK ≥ 3.10.2.6 (with `htcc`, `tools/cu-bridge`,
+  `ffmpeg/`), matching kernel driver; cmake ≥ 3.15 (4.x needs `USE_OPENMP=0`),
+  ninja; Python 3.12 venv;
+- **Key dependencies**:
+
+| Dependency | Version | Notes |
+|---|---|---|
+| [pytorch-mars](https://github.com/mzyuan-metax/pytorch-mars) | 2.13 | Mars PyTorch (prerequisite) |
+| sox | 14.4.2 | source build → real `libsox.so` in environment |
+| ffmpeg | SDK-bundled | `$HPCC_PATH/ffmpeg/` (torio backend) |
+
+- Exact pins: [mars/requirements.txt](mars/requirements.txt); offline
+  installer: [mars/scripts/install_deps.sh](mars/scripts/install_deps.sh).
+
+## 9. Release
+
+- Tag `v2.4.1` with prebuilt wheel attachment — see the
+  [Releases](../../releases) page;
+- License: [LICENSE](LICENSE) (BSD-2-Clause, upstream license retained). If
+  this project helps your research, please cite the original work:
 
 ```bibtex
 @article{yang2021torchaudio,
