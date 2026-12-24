@@ -1,7 +1,5 @@
 # torchaudio-mars
 
-[中文版](README_CN.md)
-
 ## 1. Overview
 
 **torchaudio** is the audio library for PyTorch: audio I/O, datasets, speech
@@ -19,8 +17,7 @@ real Mars GPUs.
 
 | Upstream version | Branch | Status | Notes |
 |---|---|---|---|
-| 2.4.1 | `main` | Supported, verified on real Mars GPU | Port baseline + Mars adaptation; full functional test loop (`mars/tests/`) |
-| 2.4.1 | `2.4.1` | Supported, verified on real Mars GPU | Version branch, same tree as `main` (version-scoped docs) |
+| 2.4.1 | `2.4.1` | Supported, verified on real Mars GPU | Version branch for the 2.4.1 port; full functional test loop (`mars/tests/`) |
 
 ## 2. Features
 
