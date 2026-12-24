@@ -1,0 +1,4 @@
+# mars 测试运行产物（不入库）
+mars/tests/last_run/
+__pycache__/
+*.pyc
